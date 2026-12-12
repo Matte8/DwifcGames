@@ -1,7 +1,7 @@
 {
   "name": "TARDIS vs Dalek",
   "short_name": "TARDIS vs Dalek",
-  "description": "Arcade a tema Doctor Who ispirato ad Asteroids: pilota il TARDIS, schiva ed elimina i Dalek. Gioco fan-made non ufficiale, gioca offline.",
+  "description": "Giochi a tema Doctor Who: Asteroidi e Space Invaders con il TARDIS contro i Dalek, più un Solitario con mazzo illustrato. Gioco fan-made non ufficiale, gioca offline.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

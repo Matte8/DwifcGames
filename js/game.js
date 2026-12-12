@@ -127,6 +127,17 @@
         setTimeout(() => blip({ freq: 700, end: 1200, dur: 0.14, type: 'triangle', gain: 0.2 }), 90);
       },
       select: () => blip({ freq: 600, end: 700, dur: 0.06, type: 'square', gain: 0.15 }),
+      // Suoni del Solitario
+      card: () => noiseBurst({ dur: 0.06, gain: 0.18, lp: 3500 }),
+      cardFoundation: () => {
+        noiseBurst({ dur: 0.06, gain: 0.16, lp: 3500 });
+        blip({ freq: 880, end: 1320, dur: 0.08, type: 'triangle', gain: 0.1 });
+      },
+      flip: () => noiseBurst({ dur: 0.04, gain: 0.12, lp: 5000 }),
+      shuffle: () => {
+        for (let i = 0; i < 6; i++) setTimeout(() => noiseBurst({ dur: 0.05, gain: 0.12, lp: 4000 }), i * 45);
+      },
+      invalid: () => blip({ freq: 180, end: 140, dur: 0.12, type: 'square', gain: 0.1 }),
       gameOver: () => {
         [440, 370, 300, 220].forEach((f, i) => {
           setTimeout(() => blip({ freq: f, end: f * 0.8, dur: 0.35, type: 'sawtooth', gain: 0.22 }), i * 180);
@@ -352,8 +363,8 @@
     canvas: null,
     ctx: null,
     w: 0, h: 0, dpr: 1,
-    state: 'start', // start | playing | paused | gameover
-    mode: 'asteroids', // asteroids | invaders
+    state: 'start', // start | playing | paused | gameover | solitaire
+    mode: 'asteroids', // asteroids | invaders | solitaire
     ship: null,
     daleks: [],
     bullets: [],
@@ -414,7 +425,22 @@
       const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
       if (isTouch) document.getElementById('touch-controls').classList.remove('hidden');
 
-      document.getElementById('btn-start').addEventListener('click', () => { Audio_.resume(); Audio_.select(); this.startGame(); });
+      document.getElementById('btn-start').addEventListener('click', () => {
+        Audio_.resume(); Audio_.select();
+        if (this.mode === 'solitaire') this.openSolitaire(false);
+        else this.startGame();
+      });
+      document.getElementById('btn-sol-continue').addEventListener('click', () => {
+        Audio_.resume(); Audio_.select();
+        this.openSolitaire(true);
+      });
+
+      Solitaire.init({
+        audio: Audio_,
+        toggleMute: () => { Audio_.setMuted(!Audio_.muted); this.updateMuteIcon(); },
+        onPrefsChange: () => this.updateModeUI(),
+        onExit: () => { this.state = 'start'; this.showScreen('start'); this.updateModeUI(); },
+      });
       document.getElementById('btn-restart').addEventListener('click', () => { Audio_.select(); this.startGame(); });
       document.getElementById('btn-menu').addEventListener('click', () => { Audio_.select(); this.showScreen('start'); this.state = 'start'; });
       document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
@@ -431,23 +457,40 @@
       Input.bindJoystick(document.getElementById('joystick-base'), document.getElementById('joystick-knob'));
       Input.bindButton(document.getElementById('btn-fire'), 'fire');
 
-      document.querySelectorAll('.mode-tab').forEach((btn) => {
+      document.querySelectorAll('.mode-tabs .mode-tab').forEach((btn) => {
         btn.addEventListener('click', () => {
           this.mode = btn.dataset.mode;
-          document.querySelectorAll('.mode-tab').forEach((b) => {
-            const active = b === btn;
-            b.classList.toggle('active', active);
-            b.setAttribute('aria-selected', active ? 'true' : 'false');
-          });
-          document.getElementById('mode-desc-asteroids').classList.toggle('hidden', this.mode !== 'asteroids');
-          document.getElementById('mode-desc-invaders').classList.toggle('hidden', this.mode !== 'invaders');
-          document.getElementById('instructions-asteroids').classList.toggle('hidden', this.mode !== 'asteroids');
-          document.getElementById('instructions-invaders').classList.toggle('hidden', this.mode !== 'invaders');
-          document.getElementById('mode-label').textContent = this.mode === 'asteroids' ? 'Asteroidi' : 'Space Invaders';
-          document.getElementById('start-highscore').textContent = Storage.getHighScore(this.mode);
+          this.updateModeUI();
           Audio_.select();
         });
       });
+      this.updateModeUI();
+    },
+
+    updateModeUI() {
+      const modes = { asteroids: 'Asteroidi', invaders: 'Space Invaders', solitaire: 'Solitario' };
+      document.querySelectorAll('.mode-tabs .mode-tab').forEach((b) => {
+        const active = b.dataset.mode === this.mode;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      for (const m of Object.keys(modes)) {
+        document.getElementById(`mode-desc-${m}`).classList.toggle('hidden', this.mode !== m);
+        document.getElementById(`instructions-${m}`).classList.toggle('hidden', this.mode !== m);
+      }
+      const sol = this.mode === 'solitaire';
+      document.getElementById('sol-options').classList.toggle('hidden', !sol);
+      document.getElementById('btn-sol-continue').classList.toggle('hidden', !sol || !Solitaire.hasSavedGame());
+      document.getElementById('btn-start').textContent = sol ? 'NUOVA PARTITA' : 'INIZIA PARTITA';
+      document.getElementById('mode-label').textContent = sol ? `Solitario (pesca ${Solitaire.draw}) — miglior tempo` : modes[this.mode];
+      document.getElementById('start-highscore').textContent = sol ? Solitaire.recordText() : Storage.getHighScore(this.mode);
+    },
+
+    openSolitaire(resume) {
+      this.state = 'solitaire';
+      ['start', 'pause', 'gameover', 'orientation'].forEach((s) => document.getElementById(`screen-${s}`).classList.add('hidden'));
+      document.getElementById('hud').classList.add('hidden');
+      Solitaire.open({ resume });
     },
 
     updateMuteIcon() {
@@ -1166,7 +1209,8 @@
       dt = Math.min(dt, 0.05);
 
       if (this.state === 'playing') this.update(dt);
-      this.render(t);
+      // Durante il Solitario il canvas è coperto: niente rendering inutile.
+      if (this.state !== 'solitaire') this.render(t);
 
       requestAnimationFrame((nt) => this.loop(nt));
     },

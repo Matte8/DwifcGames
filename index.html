@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#061a3d" />
-<meta name="description" content="TARDIS vs Dalek — arcade a tema Doctor Who ispirato ad Asteroids, gioca offline su PC e tablet." />
+<meta name="description" content="TARDIS vs Dalek — giochi a tema Doctor Who (Asteroidi, Space Invaders, Solitario), gioca offline su PC e tablet." />
 <title>TARDIS vs Dalek</title>
 <link rel="manifest" href="manifest.json" />
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
@@ -38,13 +38,40 @@
     <div class="mode-tabs" role="tablist" aria-label="Modalità di gioco">
       <button class="mode-tab active" data-mode="asteroids" role="tab" aria-selected="true">🛸 Asteroidi</button>
       <button class="mode-tab" data-mode="invaders" role="tab" aria-selected="false">👾 Space Invaders</button>
+      <button class="mode-tab" data-mode="solitaire" role="tab" aria-selected="false">🃏 Solitario</button>
     </div>
 
     <p class="subtitle" id="mode-desc-asteroids">Pilota il TARDIS attraverso il vortice temporale. Schiva i Dalek, distruggili con il cacciavite sonico e sopravvivi il più a lungo possibile.</p>
     <p class="subtitle hidden" id="mode-desc-invaders">Difendi la Terra da un'invasione Dalek in perfetto stile arcade anni '70: muovi il TARDIS in orizzontale, spara e non lasciarli scendere fino in fondo.</p>
 
+    <p class="subtitle hidden" id="mode-desc-solitaire">Il classico solitario Klondike con un mazzo illustrato a tema Who: costruisci le quattro pile per seme dall'Asso al Re.</p>
+
+    <div class="sol-options hidden" id="sol-options">
+      <div class="sol-option-group" role="radiogroup" aria-label="Colore del dorso delle carte">
+        <span class="sol-option-title">Dorso delle carte</span>
+        <div class="sol-option-row">
+          <button class="back-option" data-back="blu" role="radio" aria-checked="true">
+            <img src="assets/cards/back-blu.webp" alt="" width="60" height="81" />
+            <span>TARDIS blu</span>
+          </button>
+          <button class="back-option" data-back="rosso" role="radio" aria-checked="false">
+            <img src="assets/cards/back-rosso.webp" alt="" width="60" height="81" />
+            <span>Dalek rosso</span>
+          </button>
+        </div>
+      </div>
+      <div class="sol-option-group" role="radiogroup" aria-label="Carte pescate dal mazzo">
+        <span class="sol-option-title">Pesca dal mazzo</span>
+        <div class="sol-option-row">
+          <button class="mode-tab draw-option" data-draw="1" role="radio">1 carta</button>
+          <button class="mode-tab draw-option" data-draw="3" role="radio">3 carte</button>
+        </div>
+      </div>
+    </div>
+
     <p class="highscore-line">Record <span id="mode-label">Asteroidi</span>: <strong id="start-highscore">0</strong></p>
     <button id="btn-start" class="btn-primary">INIZIA PARTITA</button>
+    <button id="btn-sol-continue" class="btn-secondary hidden">CONTINUA PARTITA</button>
 
     <div class="instructions" id="instructions-asteroids">
       <div class="instructions-col">
@@ -81,6 +108,24 @@
         </ul>
       </div>
     </div>
+    <div class="instructions hidden" id="instructions-solitaire">
+      <div class="instructions-col">
+        <h2>Come si gioca</h2>
+        <ul>
+          <li>Trascina le carte, oppure toccale per spostarle in automatico</li>
+          <li>Colonne: in ordine decrescente, alternando rosso e nero</li>
+          <li>Solo un Re può occupare una colonna vuota</li>
+        </ul>
+      </div>
+      <div class="instructions-col">
+        <h2>Comandi</h2>
+        <ul>
+          <li>Tocca il mazzo per pescare</li>
+          <li>↶ / Ctrl+Z — annulla mossa</li>
+          <li>La partita viene salvata in automatico</li>
+        </ul>
+      </div>
+    </div>
 
     <p class="fan-note">Progetto amatoriale non ufficiale, ispirato a Doctor Who. Nessuna affiliazione con la BBC.</p>
   </div>
@@ -109,6 +154,35 @@
     <button id="btn-orientation-dismiss" class="btn-secondary">Continua comunque</button>
   </div>
 
+  <!-- Solitario -->
+  <div id="solitaire" class="hidden">
+    <div class="sol-bar">
+      <div class="sol-bar-group">
+        <button id="sol-btn-menu" class="sol-btn" title="Torna al menu" aria-label="Torna al menu">☰</button>
+        <button id="sol-btn-new" class="sol-btn sol-btn-text" title="Nuova partita">Nuova</button>
+        <button id="sol-btn-undo" class="sol-btn" title="Annulla (Ctrl+Z)" aria-label="Annulla mossa">↶</button>
+        <button id="sol-btn-back" class="sol-btn sol-btn-back" title="Cambia colore del dorso" aria-label="Cambia colore del dorso"></button>
+        <button id="sol-btn-auto" class="sol-btn sol-btn-text sol-btn-auto hidden" title="Completa automaticamente">Completa ✨</button>
+      </div>
+      <div class="sol-bar-group sol-stats">
+        <span id="sol-draw-label" class="sol-stat-muted">Pesca 1</span>
+        <span>⏱ <strong id="sol-time">0:00</strong></span>
+        <span>Mosse <strong id="sol-moves">0</strong></span>
+        <span>Punti <strong id="sol-score">0</strong></span>
+        <button id="sol-btn-mute" class="sol-btn" aria-label="Attiva/disattiva audio">🔊</button>
+      </div>
+    </div>
+    <div id="sol-table"></div>
+    <div id="sol-win" class="screen sol-win hidden">
+      <h1>VITTORIA!</h1>
+      <p class="subtitle">Tutte le carte sono al loro posto. Fantastico!</p>
+      <p class="final-score">Tempo <strong id="sol-win-time">0:00</strong> · Mosse <strong id="sol-win-moves">0</strong> · Punti <strong id="sol-win-score">0</strong></p>
+      <p id="sol-win-record" class="new-record hidden">Nuovo record di tempo!</p>
+      <button id="sol-win-new" class="btn-primary">NUOVA PARTITA</button>
+      <button id="sol-win-menu" class="btn-secondary">MENU</button>
+    </div>
+  </div>
+
   <!-- Touch controls -->
   <div id="touch-controls" class="hidden" aria-hidden="true">
     <div class="touch-left">
@@ -122,6 +196,7 @@
   </div>
 </div>
 
+<script src="js/solitaire.js" defer></script>
 <script src="js/game.js" defer></script>
 </body>
 </html>
