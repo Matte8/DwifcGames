@@ -302,3 +302,82 @@ canvas#game-canvas {
 @media (min-width: 900px) and (hover: hover) and (pointer: fine) {
   #touch-controls { display: none !important; }
 }
+
+/* ---------------------------------------------------------------------
+   Memory
+   --------------------------------------------------------------------- */
+#hud-memory {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--cyan);
+  white-space: nowrap;
+}
+#hud-memory > span + span { margin-left: 10px; }
+
+#memory-board {
+  position: absolute;
+  left: 50%;
+  top: var(--mem-top, 64px);
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(var(--mem-cols, 6), var(--mem-card, 96px));
+  grid-auto-rows: var(--mem-card, 96px);
+  gap: var(--mem-gap, 8px);
+  perspective: 900px;
+}
+
+.mem-card {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 6%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.mem-card:focus-visible { outline: 3px solid var(--dalek-gold); outline-offset: 2px; }
+
+.mem-inner {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 0.38s ease;
+}
+.mem-card.flipped .mem-inner,
+.mem-card.matched .mem-inner { transform: rotateY(180deg); }
+
+.mem-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 6%;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background: #fff center / cover no-repeat;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+.mem-front { transform: rotateY(180deg); }
+
+.mem-card:not(.flipped):not(.matched):hover .mem-back {
+  box-shadow: 0 0 14px rgba(107, 232, 255, 0.7);
+}
+.mem-card.matched { cursor: default; }
+.mem-card.matched .mem-front { animation: mem-glow 0.6s ease; box-shadow: 0 0 14px rgba(201, 161, 59, 0.75); }
+.mem-card.wrong .mem-front { box-shadow: 0 0 14px rgba(255, 77, 77, 0.85); }
+
+@keyframes mem-glow {
+  0% { transform: rotateY(180deg) scale(1); }
+  45% { transform: rotateY(180deg) scale(1.08); }
+  100% { transform: rotateY(180deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mem-inner { transition: none; }
+  .mem-card.matched .mem-front { animation: none; }
+}
+
+@media (max-width: 600px) {
+  #hud-memory { display: flex; flex-direction: column; align-items: center; font-size: 14px; }
+  #hud-memory > span + span { margin-left: 0; }
+}

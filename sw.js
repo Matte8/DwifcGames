@@ -1,6 +1,6 @@
 // Service worker: cache-first per uso completamente offline (PWA).
 // Aggiornare CACHE_VERSION quando cambiano gli asset per invalidare la cache.
-const CACHE_VERSION = 'twd-v4';
+const CACHE_VERSION = 'twd-v5';
 const ASSETS = [
   './',
   'index.html',
@@ -13,6 +13,22 @@ const ASSETS = [
   'icons/apple-touch-icon.png',
   'icons/favicon-32.png',
   'assets/sprites/tardis.png',
+  'assets/memory/back.webp',
+  'assets/memory/card-01.webp',
+  'assets/memory/card-02.webp',
+  'assets/memory/card-03.webp',
+  'assets/memory/card-04.webp',
+  'assets/memory/card-05.webp',
+  'assets/memory/card-06.webp',
+  'assets/memory/card-07.webp',
+  'assets/memory/card-08.webp',
+  'assets/memory/card-09.webp',
+  'assets/memory/card-10.webp',
+  'assets/memory/card-11.webp',
+  'assets/memory/card-12.webp',
+  'assets/memory/card-13.webp',
+  'assets/memory/card-14.webp',
+  'assets/memory/card-15.webp',
 ];
 
 self.addEventListener('install', (event) => {

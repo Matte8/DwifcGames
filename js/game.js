@@ -24,6 +24,20 @@
   const tardisSprite = new Image();
   tardisSprite.src = 'assets/sprites/tardis.png';
 
+  // Carte del Memory: ritagliate dai fogli di stampa del fan club con
+  // scripts/extract_memory_cards.py (15 figure + dorso comune).
+  const MEMORY_PAIRS = 15;
+  const MEMORY_FACES = Array.from({ length: MEMORY_PAIRS }, (_, i) => `assets/memory/card-${String(i + 1).padStart(2, '0')}.webp`);
+  const MEMORY_BACK = 'assets/memory/back.webp';
+  // precarico: evita il "flash" bianco alla prima girata
+  [...MEMORY_FACES, MEMORY_BACK].forEach((src) => { const im = new Image(); im.src = src; });
+
+  const MODES = {
+    asteroids: 'Asteroidi',
+    invaders: 'Space Invaders',
+    memory: 'Memory',
+  };
+
   // ---------------------------------------------------------------------
   // Persistenza locale (funziona offline, sopravvive tra le sessioni)
   // ---------------------------------------------------------------------
@@ -353,7 +367,9 @@
     ctx: null,
     w: 0, h: 0, dpr: 1,
     state: 'start', // start | playing | paused | gameover
-    mode: 'asteroids', // asteroids | invaders
+    mode: 'asteroids', // asteroids | invaders | memory
+    memory: null,
+    isTouch: false,
     ship: null,
     daleks: [],
     bullets: [],
@@ -397,13 +413,14 @@
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       this.ctx.imageSmoothingEnabled = false;
       this.checkOrientation();
+      if (this.memory) this.layoutMemory();
     },
 
     checkOrientation() {
       const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
       const portraitSmall = this.h > this.w && Math.min(this.w, this.h) < 700;
       const screenEl = document.getElementById('screen-orientation');
-      if (isTouch && portraitSmall && this.state === 'playing') {
+      if (isTouch && portraitSmall && this.state === 'playing' && this.mode !== 'memory') {
         screenEl.classList.remove('hidden');
       } else {
         screenEl.classList.add('hidden');
@@ -411,14 +428,13 @@
     },
 
     bindUI() {
-      const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-      if (isTouch) document.getElementById('touch-controls').classList.remove('hidden');
+      this.isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 
       document.getElementById('btn-start').addEventListener('click', () => { Audio_.resume(); Audio_.select(); this.startGame(); });
       document.getElementById('btn-restart').addEventListener('click', () => { Audio_.select(); this.startGame(); });
-      document.getElementById('btn-menu').addEventListener('click', () => { Audio_.select(); this.showScreen('start'); this.state = 'start'; });
+      document.getElementById('btn-menu').addEventListener('click', () => { Audio_.select(); this.toMenu(); });
       document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
-      document.getElementById('btn-quit').addEventListener('click', () => { this.showScreen('start'); this.state = 'start'; });
+      document.getElementById('btn-quit').addEventListener('click', () => this.toMenu());
       document.getElementById('btn-pause').addEventListener('click', () => this.togglePause());
       document.getElementById('btn-orientation-dismiss').addEventListener('click', () => {
         document.getElementById('screen-orientation').classList.add('hidden');
@@ -439,11 +455,11 @@
             b.classList.toggle('active', active);
             b.setAttribute('aria-selected', active ? 'true' : 'false');
           });
-          document.getElementById('mode-desc-asteroids').classList.toggle('hidden', this.mode !== 'asteroids');
-          document.getElementById('mode-desc-invaders').classList.toggle('hidden', this.mode !== 'invaders');
-          document.getElementById('instructions-asteroids').classList.toggle('hidden', this.mode !== 'asteroids');
-          document.getElementById('instructions-invaders').classList.toggle('hidden', this.mode !== 'invaders');
-          document.getElementById('mode-label').textContent = this.mode === 'asteroids' ? 'Asteroidi' : 'Space Invaders';
+          Object.keys(MODES).forEach((m) => {
+            document.getElementById(`mode-desc-${m}`).classList.toggle('hidden', this.mode !== m);
+            document.getElementById(`instructions-${m}`).classList.toggle('hidden', this.mode !== m);
+          });
+          document.getElementById('mode-label').textContent = MODES[this.mode];
           document.getElementById('start-highscore').textContent = Storage.getHighScore(this.mode);
           Audio_.select();
         });
@@ -461,6 +477,13 @@
       document.getElementById('hud').classList.toggle('hidden', name !== null);
     },
 
+    toMenu() {
+      this.state = 'start';
+      this.showScreen('start');
+      this.clearMemory();
+      document.getElementById('touch-controls').classList.add('hidden');
+    },
+
     startGame() {
       this.score = 0;
       this.level = 1;
@@ -474,13 +497,23 @@
         this.powerups = [];
         this.daleks = [];
         this.spawnWave();
-      } else {
+      } else if (this.mode === 'invaders') {
         this.resetInvaders();
+      } else {
+        this.resetMemory();
       }
+
+      const isMemory = this.mode === 'memory';
+      document.getElementById('touch-controls').classList.toggle('hidden', isMemory || !this.isTouch);
+      document.getElementById('hud-lives').classList.toggle('hidden', isMemory);
+      document.getElementById('hud-memory').classList.toggle('hidden', !isMemory);
+      document.getElementById('hud-level-label').textContent = isMemory ? 'COPPIE' : 'LIVELLO';
+      if (!isMemory) this.clearMemory();
 
       this.state = 'playing';
       document.querySelectorAll('.screen').forEach((s) => s.classList.add('hidden'));
       document.getElementById('hud').classList.remove('hidden');
+      if (isMemory) this.layoutMemory();
       this.checkOrientation();
     },
 
@@ -648,7 +681,13 @@
     gameOver() {
       this.state = 'gameover';
       Audio_.stopThrust();
-      Audio_.gameOver();
+      const won = this.mode === 'memory';
+      if (won) Audio_.levelUp(); else Audio_.gameOver();
+      document.getElementById('gameover-title').textContent = won ? 'FANTASTICO!' : 'ESTERMINATO!';
+      document.getElementById('gameover-subtitle').textContent = won
+        ? `Tutte le ${MEMORY_PAIRS} coppie trovate in ${this.memory.moves} mosse e ${this.formatTime(this.memory.time)}.`
+        : 'Il TARDIS è stato colpito troppe volte.';
+      document.getElementById('touch-controls').classList.add('hidden');
       const beat = this.score > Storage.getHighScore(this.mode);
       if (beat) Storage.setHighScore(this.mode, this.score);
       document.getElementById('final-score').textContent = this.score;
@@ -667,7 +706,8 @@
 
     update(dt) {
       if (this.mode === 'asteroids') this.updateAsteroids(dt);
-      else this.updateInvaders(dt);
+      else if (this.mode === 'invaders') this.updateInvaders(dt);
+      else this.updateMemory(dt);
     },
 
     updateParticles(dt) {
@@ -1112,9 +1152,145 @@
       ctx.restore();
     },
 
+    // -------------------------------------------------------------------
+    // Memory (griglia DOM con flip CSS 3D; il canvas resta come sfondo)
+    // -------------------------------------------------------------------
+    resetMemory() {
+      const ids = [];
+      for (let i = 0; i < MEMORY_PAIRS; i++) ids.push(i, i);
+      for (let i = ids.length - 1; i > 0; i--) { // Fisher-Yates
+        const j = randInt(0, i);
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+      }
+
+      const board = document.getElementById('memory-board');
+      board.innerHTML = '';
+      const cards = ids.map((id, idx) => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'mem-card';
+        el.setAttribute('aria-label', `Carta ${idx + 1}, coperta`);
+        el.innerHTML = `<div class="mem-inner">
+            <div class="mem-face mem-back" style="background-image:url('${MEMORY_BACK}')"></div>
+            <div class="mem-face mem-front" style="background-image:url('${MEMORY_FACES[id]}')"></div>
+          </div>`;
+        const card = { id, idx, el, matched: false };
+        el.addEventListener('click', () => this.flipMemoryCard(card));
+        board.appendChild(el);
+        return card;
+      });
+
+      this.memory = { cards, open: [], wrongTimer: null, moves: 0, found: 0, streak: 0, time: 0 };
+      board.classList.remove('hidden');
+      this.layoutMemory();
+    },
+
+    clearMemory() {
+      if (this.memory && this.memory.wrongTimer) clearTimeout(this.memory.wrongTimer);
+      this.memory = null;
+      const board = document.getElementById('memory-board');
+      board.innerHTML = '';
+      board.classList.add('hidden');
+    },
+
+    // Sceglie colonne/righe che massimizzano il lato delle carte nello spazio disponibile.
+    layoutMemory() {
+      const board = document.getElementById('memory-board');
+      const n = MEMORY_PAIRS * 2;
+      // spazio per l'HUD: misurato davvero (su schermi stretti i pulsanti vanno in colonna)
+      const hud = document.getElementById('hud');
+      const top = hud.classList.contains('hidden') ? 70 : Math.ceil(hud.getBoundingClientRect().bottom) + 8;
+      const availW = this.w - 24;
+      const availH = this.h - top - 16;
+      const gap = Math.max(4, Math.min(12, Math.floor(Math.min(this.w, this.h) / 90)));
+      let best = { size: 0, cols: 6, rows: 5 };
+      for (let cols = 2; cols <= n; cols++) {
+        if (n % cols) continue;
+        const rows = n / cols;
+        const size = Math.floor(Math.min((availW - gap * (cols - 1)) / cols, (availH - gap * (rows - 1)) / rows));
+        if (size > best.size) best = { size, cols, rows };
+      }
+      best.size = Math.max(32, best.size);
+      const boardH = best.rows * best.size + gap * (best.rows - 1);
+      board.style.setProperty('--mem-cols', best.cols);
+      board.style.setProperty('--mem-card', `${best.size}px`);
+      board.style.setProperty('--mem-gap', `${gap}px`);
+      board.style.setProperty('--mem-top', `${top + Math.max(0, Math.floor((availH - boardH) / 2))}px`);
+    },
+
+    // chiude subito le due carte sbagliate (se il giocatore non aspetta il timeout)
+    closeWrongPair() {
+      const m = this.memory;
+      if (!m.wrongTimer) return;
+      clearTimeout(m.wrongTimer);
+      m.wrongTimer = null;
+      for (const c of m.open) {
+        c.el.classList.remove('flipped', 'wrong');
+        c.el.setAttribute('aria-label', `Carta ${c.idx + 1}, coperta`);
+      }
+      m.open = [];
+    },
+
+    flipMemoryCard(card) {
+      const m = this.memory;
+      if (!m || this.state !== 'playing' || card.matched || m.open.includes(card)) return;
+      Audio_.resume();
+      this.closeWrongPair();
+
+      card.el.classList.add('flipped');
+      card.el.setAttribute('aria-label', `Carta ${card.idx + 1}, scoperta`);
+      m.open.push(card);
+      Audio_.select();
+      if (m.open.length < 2) return;
+
+      m.moves++;
+      const [a, b] = m.open;
+      if (a.id === b.id) {
+        a.matched = b.matched = true;
+        a.el.classList.add('matched');
+        b.el.classList.add('matched');
+        a.el.disabled = b.el.disabled = true;
+        m.open = [];
+        m.found++;
+        m.streak++;
+        this.score += 100 + 50 * (m.streak - 1); // bonus per coppie consecutive
+        Audio_.powerup();
+        if (m.found === MEMORY_PAIRS) {
+          // bonus finale: più veloce e con meno mosse, più punti
+          const timeBonus = Math.max(0, 300 - Math.floor(m.time)) * 5;
+          const movesBonus = Math.max(0, 60 - m.moves) * 25;
+          this.score += timeBonus + movesBonus;
+          this.updateHUD();
+          setTimeout(() => this.gameOver(), 700);
+          this.state = 'won';
+        }
+      } else {
+        m.streak = 0;
+        a.el.classList.add('wrong');
+        b.el.classList.add('wrong');
+        Audio_.enemyFire();
+        m.wrongTimer = setTimeout(() => this.closeWrongPair(), 900);
+      }
+    },
+
+    updateMemory(dt) {
+      this.memory.time += dt;
+    },
+
+    formatTime(sec) {
+      const s = Math.floor(sec);
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    },
+
     updateHUD() {
       document.getElementById('hud-score').textContent = this.score;
       document.getElementById('hud-highscore').textContent = Math.max(Storage.getHighScore(this.mode), this.score);
+      if (this.mode === 'memory') {
+        document.getElementById('hud-level').textContent = `${this.memory.found}/${MEMORY_PAIRS}`;
+        document.getElementById('hud-moves').textContent = this.memory.moves;
+        document.getElementById('hud-time').textContent = this.formatTime(this.memory.time);
+        return;
+      }
       document.getElementById('hud-level').textContent = this.level;
       const lives = this.mode === 'asteroids' ? this.ship.lives : this.invaders.player.lives;
       const livesEl = document.getElementById('hud-lives');
@@ -1153,7 +1329,7 @@
       if (this.state === 'playing' || this.state === 'paused') {
         this.drawParticles();
         if (this.mode === 'asteroids') this.renderAsteroids();
-        else this.renderInvaders();
+        else if (this.mode === 'invaders') this.renderInvaders();
         this.updateHUD();
       }
     },
